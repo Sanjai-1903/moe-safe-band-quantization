@@ -1,0 +1,64 @@
+{
+  "model": "allenai/OLMoE-1B-7B-0924",
+  "total_params": "6.9B",
+  "active_params": "1B",
+  "architecture": "From scratch, 64 experts, top-8 routing",
+  "num_layers": 16,
+  "safe_band": [4, 5, 6, 7],
+  "safe_band_method": "single-layer ablation (PPL delta < 0.3%)",
+  "quantized_fraction": 0.25,
+  "theoretical_memory_savings_gb": 1.73,
+  "benchmarks": {
+    "wikitext2_ppl": {
+      "baseline": 6.67,
+      "quantized": 6.67,
+      "delta": 0.0,
+      "shots": null,
+      "metric": "perplexity"
+    },
+    "hellaswag": {
+      "baseline": 59.33,
+      "quantized": 58.67,
+      "delta": -0.66,
+      "shots": 10,
+      "metric": "acc_norm"
+    },
+    "arc_challenge": {
+      "baseline": 46.93,
+      "quantized": 47.18,
+      "delta": 0.25,
+      "shots": 0,
+      "metric": "acc"
+    },
+    "piqa": {
+      "baseline": 80.20,
+      "quantized": 80.09,
+      "delta": -0.11,
+      "shots": 0,
+      "metric": "acc"
+    },
+    "winogrande": {
+      "baseline": 71.51,
+      "quantized": 72.06,
+      "delta": 0.55,
+      "shots": 5,
+      "metric": "acc"
+    },
+    "mmlu": {
+      "baseline": 48.80,
+      "quantized": 49.20,
+      "delta": 0.40,
+      "shots": 5,
+      "metric": "acc"
+    }
+  },
+  "router_analysis": {
+    "domain_classifier_accuracy": 0.95,
+    "keyword_classifier_accuracy": 0.90,
+    "signal": "strong"
+  },
+  "drift_analysis": {
+    "baseline_ppl": 12.87,
+    "quant_ppl_delta_pct": -0.253
+  }
+}

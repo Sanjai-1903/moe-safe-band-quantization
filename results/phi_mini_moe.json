@@ -1,0 +1,27 @@
+{
+  "model": "microsoft/Phi-mini-MoE-instruct",
+  "total_params": "7.6B",
+  "active_params": "2.4B",
+  "architecture": "Distilled from Phi-3.5-MoE via SlimMoE, 16 experts, top-2",
+  "num_layers": 32,
+  "safe_band": "TBD",
+  "safe_band_method": "single-layer ablation (PPL delta < 0.3%)",
+  "quantized_fraction": "TBD",
+  "benchmarks": {
+    "hellaswag": {
+      "baseline": 63.33,
+      "quantized": "TBD",
+      "delta": "TBD",
+      "shots": 10,
+      "metric": "acc_norm"
+    },
+    "mmlu": {
+      "baseline": 65.80,
+      "quantized": "TBD",
+      "delta": "TBD",
+      "shots": 5,
+      "metric": "acc"
+    }
+  },
+  "notes": "Baseline results complete. Safe band search and quantized benchmarks pending."
+}

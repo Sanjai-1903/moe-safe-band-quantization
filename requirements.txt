@@ -1,0 +1,6 @@
+torch>=2.0
+transformers>=4.40
+datasets
+numpy
+tqdm
+lm-eval>=0.4.0

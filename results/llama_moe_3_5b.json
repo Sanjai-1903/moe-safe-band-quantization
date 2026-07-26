@@ -1,0 +1,12 @@
+{
+  "model": "llama-moe/LLaMA-MoE-v1-3_5B-2_8",
+  "total_params": "6.7B",
+  "active_params": "3.5B",
+  "architecture": "Upcycled from LLaMA-2-7B, 8 experts, top-2",
+  "num_layers": 32,
+  "safe_band": "TBD",
+  "safe_band_method": "single-layer ablation (PPL delta < 0.3%)",
+  "quantized_fraction": "TBD",
+  "benchmarks": {},
+  "notes": "Pipeline pending."
+}

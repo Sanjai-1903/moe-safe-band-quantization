@@ -1,0 +1,36 @@
+{
+  "model": "jetmoe/jetmoe-8b",
+  "total_params": "8.5B",
+  "active_params": "2.2B",
+  "architecture": "From scratch, 8 experts, top-2, dual MoA+MoE",
+  "num_layers": 24,
+  "safe_band": [7, 8, 9, 10, 11, 12],
+  "safe_band_method": "single-layer ablation (PPL delta < 0.3%)",
+  "quantized_fraction": 0.25,
+  "theoretical_memory_savings_gb": 2.13,
+  "benchmarks": {
+    "hellaswag": {
+      "baseline": 65.67,
+      "quantized": 65.67,
+      "delta": 0.0,
+      "shots": 10,
+      "metric": "acc_norm"
+    },
+    "mmlu": {
+      "baseline": 45.00,
+      "quantized": 44.80,
+      "delta": -0.20,
+      "shots": 5,
+      "metric": "acc"
+    }
+  },
+  "router_analysis": {
+    "domain_classifier_accuracy": 0.40,
+    "keyword_classifier_accuracy": 0.65,
+    "signal": "weak"
+  },
+  "drift_analysis": {
+    "baseline_ppl": 12.7845,
+    "quant_ppl_delta_pct": -0.125
+  }
+}
