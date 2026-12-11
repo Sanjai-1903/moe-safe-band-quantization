@@ -1,0 +1,35 @@
+==========================================================================================
+  OUTPUT FIDELITY vs BF16 BASELINE  (baseline = ground truth)
+==========================================================================================
+  safe_band  int8 on 21 layers: [18, 21, 22, 24, 27, 28, 29, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 44, 45, 46, 47]
+  all        int8 on 48 layers: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]
+
+  metric                                      safe_band             all                   better
+  ----------------------------------------------------------------------------------------------
+
+  A. distribution fidelity (teacher-forced, identical inputs)
+    mean KL(baseline || quant), nats          1.752e-03  <--        3.564e-03             low
+    worst-1% KL (mean of tail)                2.847e-02  <--        1.124e-01             low
+    p99 KL                                    1.321e-02  <--        2.794e-02             low
+    max KL                                    2.174e-01  <--        8.878e+00             low
+    top-1 agreement %                         97.71  <--            97.11                 high
+    top-5 overlap %                           97.25  <--            96.32                 high
+    Jensen-Shannon distance                   0.01930  <--          0.02472               low
+
+  B. greedy generation fidelity (free-running)
+    tokens until first divergence (mean)      65.90  <--            37.48                 high
+    greedy fidelity % (tokens identical)      54.22  <--            37.40                 high
+    divergence rate % (prompts that diverge)  70.00  <--            90.00                 low
+
+  C. MoE routing fidelity
+    expert-slot overlap %                     97.779  <--           94.342                high
+    exact top-k set match %                   94.629  <--           86.709                high
+
+  D. GSM8K (generation / reasoning)
+    exact match %                             91.50                 91.50                 high
+
+    (baseline GSM8K exact match: 88.00% of 200 questions)
+
+  Reading it: every row is a distance from the bf16 model. The thesis holds
+  if safe_band wins the KL / agreement / routing / divergence rows against all.
+==========================================================================================

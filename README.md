@@ -1,130 +1,138 @@
 # MoE Safe-Band Quantization
 
-**Routing-Guided Selective Int8 Quantization for Mixture-of-Experts Language Models**
+**Routing-guided selective int8 quantization for Mixture-of-Experts LLMs — and a study of what actually determines a quantized model's behavior.**
 
-A method to reduce memory usage of MoE language models by ~12.5% with near-zero accuracy loss. We identify quantization-tolerant ("safe band") layers via single-layer ablation, then apply simulated int8 quantization only to those layers.
+When you int8-quantize a Mixture-of-Experts (MoE) model, *which* layers you quantize — not how many — governs how faithfully the compressed model reproduces the original. Standard accuracy benchmarks are blind to this; a fidelity evaluation reveals it.
 
-## Method
+---
 
-1. **Safe band search**: For each transformer layer, apply per-channel int8 quantization and measure perplexity delta. Layers with delta < 0.3% form the "safe band."
-2. **Selective quantization**: Apply int8 only to safe-band layers (typically 25% of the model).
-3. **Benchmark**: Verify negligible accuracy loss across standard benchmarks.
+## TL;DR — key findings
 
-The quantization is *simulated* (quantize → dequantize → store as fp16), measuring precision impact. On hardware with native int8 matmul kernels, this translates to real memory and compute savings.
+- **Accuracy benchmarks can't separate quantization policies.** On Qwen3-30B, quantizing a sensitivity-selected "safe band" of layers vs. quantizing *all* layers tie on MMLU, ARC, PIQA, WinoGrande and GSM8K — they look identical.
+- **A behavioral-fidelity evaluation reveals the difference.** Measured against the bf16 model (KL divergence, expert-routing agreement, generation divergence), the safe band wins **all 12 metrics on both large models**.
+- **Layer *choice*, not layer *count*, is the lever.** In a fixed-count control where every arm quantizes exactly 21 of 48 layers, a sensitivity-ranked band beats a count-matched random band on **12/12 metrics** and **150/150 prompts** (paired bootstrap).
+- **Depth is a strong, cheap proxy.** Layer sensitivity correlates with depth (Spearman −0.85 / −0.95), so "quantize the deeper layers" is a good one-line heuristic, consistent with the deeper-layers-are-redundant literature.
 
-## Results
+---
 
-Tested on 4 architecturally diverse MoE models. Maximum accuracy degradation: **-0.66pp** across all benchmarks.
+## Two phases
 
-### OLMoE-1B-7B (64 experts, top-8, from scratch)
+| | Phase 1 | Phase 2 |
+|---|---|---|
+| Models | OLMoE-1B-7B, JetMoE-8B, Phi-mini-MoE, LLaMA-MoE | Qwen3-30B-A3B, Qwen3.5-35B-A3B, Qwen1.5-MoE |
+| Hardware | Apple-silicon (MPS) | NVIDIA H100 80 GB |
+| int8 | Simulated (quantize→dequantize→fp16) | **Real** (int8 on disk, reloaded) |
+| Focus | Does selective int8 preserve accuracy? | Does it preserve *behavior*, and what drives it? |
 
-Safe band: L4–L7 (4/16 layers = 25%)
+---
+
+## Phase 1 — small models (simulated int8)
+
+Safe band chosen by single-layer ablation (perplexity delta < 0.3%). Maximum accuracy degradation across the whole phase: **−0.66 pp**.
+
+### OLMoE-1B-7B (64 experts, top-8) — safe band L4–L7 (4/16 = 25%)
 
 | Benchmark | Baseline | Quantized | Delta |
 |---|---|---|---|
 | WikiText-2 PPL | 6.67 | 6.67 | +0.00 |
-| HellaSwag (10-shot) | 59.33% | 58.67% | -0.66pp |
-| ARC-Challenge (0-shot) | 46.93% | 47.18% | +0.25pp |
-| PIQA (0-shot) | 80.20% | 80.09% | -0.11pp |
-| WinoGrande (5-shot) | 71.51% | 72.06% | +0.55pp |
-| MMLU (5-shot) | 48.80% | 49.20% | +0.40pp |
+| HellaSwag (10-shot) | 59.33% | 58.67% | −0.66 pp |
+| ARC-Challenge (0-shot) | 46.93% | 47.18% | +0.25 pp |
+| PIQA (0-shot) | 80.20% | 80.09% | −0.11 pp |
+| WinoGrande (5-shot) | 71.51% | 72.06% | +0.55 pp |
+| MMLU (5-shot) | 48.80% | 49.20% | +0.40 pp |
 
-### JetMoE-8B (8 experts, top-2, dual MoA+MoE)
+JetMoE-8B behaves the same way (safe band L7–L12). Full per-model results in [`results/`](results/).
 
-Safe band: L7–L12 (6/24 layers = 25%)
+---
 
-| Benchmark | Baseline | Quantized | Delta |
+## Phase 2 — large Qwen MoE (real int8, H100)
+
+Real int8 (per-channel absmax, written to disk and reloaded). The **router and norms stay in bf16**, so routing is never degraded by quantizing the gate. Placement uses expert-aware offloading, and a fused Triton int8 GEMV kernel handles the decode path.
+
+### 1. Accuracy benchmarks are blind — Qwen3-30B
+
+| Config | Weights | PPL | MMLU | ARC | PIQA | WinoG | GSM8K |
+|---|---|---|---|---|---|---|---|
+| bf16 baseline | 56.9 GB | 6.60 | 76.1 | 61.8 | 80.8 | 66.8 | — |
+| safe-band (21/48) | 44.7 GB | 6.60 | 76.2 | 61.4 | 81.0 | 65.8 | 91.5 |
+| all-layer (48/48) | 29.1 GB | 6.60 | 76.1 | 61.6 | 80.6 | 66.4 | 91.5 |
+
+All within noise. Note all-layer int8 is *smaller* at equal accuracy — so on the compression-vs-accuracy axis selective quantization is not an improvement. Its value is elsewhere ↓
+
+### 2. Fidelity vs bf16 — safe band wins every metric
+
+| Metric vs bf16 | 30B safe | 30B all | 35B safe | 35B all |
+|---|---|---|---|---|
+| mean KL ↓ | **1.75e-3** | 3.56e-3 | **1.35e-3** | 4.63e-3 |
+| worst-1% KL ↓ | **0.028** | 0.112 | **0.020** | 0.131 |
+| top-1 agreement % ↑ | **97.7** | 97.1 | **97.8** | 96.8 |
+| exact routing match % ↑ | **94.6** | 86.7 | **94.5** | 73.3 |
+| tokens to first divergence ↑ | **65.9** | 37.5 | **56.5** | 28.8 |
+
+(19,200 teacher-forced positions per config; greedy generation.)
+
+### 3. Fixed-count control — *choice*, not count — Qwen3-30B
+
+Every arm quantizes exactly **21 of 48** layers; only *which* layers differ.
+
+| Metric vs bf16 | safe-21 | random-21 | worst-21 |
 |---|---|---|---|
-| HellaSwag (10-shot) | 65.67% | 65.67% | +0.00pp |
-| MMLU (5-shot) | 45.00% | 44.80% | -0.20pp |
+| mean KL ↓ | **1.75e-3** | 2.82e-3 | 3.19e-3 |
+| exact routing match % ↑ | **94.6** | 88.1 | 87.1 |
+| expert-slot overlap % ↑ | **97.8** | 95.0 | 94.5 |
 
-### Phi-mini-MoE (16 experts, top-2, distilled via SlimMoE)
+safe-21 beats a count-matched random band on **12/12 fidelity metrics**; paired per-prompt bootstrap: exact routing match **+6.52 pts** (95% CI [+6.31, +6.73]), **150/150 prompts** favor safe.
 
-| Benchmark | Baseline |
-|---|---|
-| HellaSwag (10-shot) | 63.33% |
-| MMLU (5-shot) | 65.80% |
+### 4. Depth predicts tolerance
 
-### LLaMA-MoE-3.5B (8 experts, top-2, upcycled from LLaMA-2)
+Sensitivity correlates with depth (Spearman **−0.85** / **−0.95** on 30B / 35B); a plain "deepest-N" rule recovers ~90% of the safe band's advantage. A dedicated `deepest_n_control.py` confirms this on OLMoE.
 
-Pipeline pending.
+---
 
-## Model Lineup
+## Method
 
-| Model | HF ID | Total Params | Active Params | Safe Band | Construction |
-|---|---|---|---|---|---|
-| OLMoE-1B-7B | `allenai/OLMoE-1B-7B-0924` | 6.9B | 1B | L4–L7 | From scratch |
-| JetMoE-8B | `jetmoe/jetmoe-8b` | 8.5B | 2.2B | L7–L12 | From scratch |
-| Phi-mini-MoE | `microsoft/Phi-mini-MoE-instruct` | 7.6B | 2.4B | TBD | Distilled |
-| LLaMA-MoE-3.5B | `llama-moe/LLaMA-MoE-v1-3_5B-2_8` | 6.7B | 3.5B | TBD | Upcycled |
+1. **Sensitivity probe** (`phase2/qwen_moe_quant.py`) — quantize one layer at a time, score five signals (KL, top-1 flip, benchmark flip, log-likelihood drift, PPL), cut at the knee. Perplexity alone can't separate layers at scale.
+2. **Real int8** — per-channel absmax int8 saved to disk and reloaded; router + norms kept bf16.
+3. **Fidelity evaluation** (`phase2/fidelity_eval.py`) — treat bf16 as ground truth; measure distribution KL, routing overlap, and greedy-generation divergence.
+4. **Fixed-count control** (`phase2/control_experiment.py`) — isolate layer choice from layer count.
 
-## Quick Start
+---
 
-### 1. Find safe layers
+## Repository layout
 
-```bash
-python safe_band_search.py --model allenai/OLMoE-1B-7B-0924
+```
+quantize.py, safe_band_search.py, benchmark.py   # Phase 1 (small models, simulated int8)
+results/                                          # Phase 1 per-model results
+phase2/
+  qwen_moe_quant.py        # real int8 pipeline + sensitivity search
+  fidelity_eval.py         # behavioral-fidelity evaluation vs bf16
+  control_experiment.py    # fixed-layer-count control (safe / random / worst)
+  deepest_n_control.py     # depth vs sensitivity control
+  story_quality_bench.py   # generation-quality harness (base vs safe vs all)
+  results/qwen3-30b/        # fidelity, control and sensitivity-search outputs
+  results/qwen3.5-35b/
 ```
 
-Outputs a JSON with per-layer PPL deltas and the identified safe band.
-
-### 2. Apply quantization
-
-```bash
-python quantize.py --model allenai/OLMoE-1B-7B-0924 --layers 4,5,6,7 --verify
-```
-
-### 3. Benchmark
-
-```bash
-python benchmark.py \
-    --model allenai/OLMoE-1B-7B-0924 \
-    --quant-layers 4,5,6,7 \
-    --batch-size 4
-```
-
-## Requirements
-
-- Python 3.10+
-- PyTorch 2.0+
-- Transformers 4.40+
-- 24GB RAM (Apple Silicon) or 24GB VRAM (CUDA)
+## Quick start
 
 ```bash
 pip install -r requirements.txt
+
+# Phase 1 — find the safe band of a small MoE and benchmark it
+python safe_band_search.py --model allenai/OLMoE-1B-7B-0924
+python benchmark.py --model allenai/OLMoE-1B-7B-0924 --quant-layers 4,5,6,7
+
+# Phase 2 — depth-vs-sensitivity control on a GPU/MPS box
+python phase2/deepest_n_control.py --model allenai/OLMoE-1B-7B-0924 --safe-layers 4,5,6,7
 ```
 
-## Hardware
+## Status & limitations
 
-All experiments were run on a MacBook Pro with Apple M4 Pro (24GB unified memory) using the MPS backend. The method is hardware-agnostic and works on CUDA GPUs.
+- Phase 1 int8 is *simulated* (precision effect only); real-int8 results and all routing-fidelity claims come from Phase 2, where the router is kept in bf16.
+- Generation-quality evaluation (`phase2/story_quality_bench.py`) is built; a full run on Qwen-30B is in progress.
+- Throughput numbers from the shared H100 are indicative only (contended GPU) pending a clean re-measure.
 
-## How It Works
+## Author
 
-**Simulated int8 quantization** applies per-channel symmetric absmax quantization:
-
-```
-scale = max(|W|, dim=output) / 127
-W_q = round(W / scale), clamped to [-128, 127]
-W' = W_q * scale  (stored back as fp16)
-```
-
-This introduces the same rounding error as real int8 inference but runs on any hardware. On GPUs with int8 tensor cores (A100, H100, RTX 40xx), this translates to ~12.5% memory reduction and comparable speedup.
-
-**Why it works for MoE**: MoE models have redundant expert capacity in middle layers. The router already handles load balancing, so small weight perturbations in these layers are absorbed without affecting output quality.
-
-## Citation
-
-If you use this work, please cite:
-
-```bibtex
-@misc{murugan2026moesafeband,
-  title={Routing-Guided Selective Int8 Quantization for Mixture-of-Experts Language Models},
-  author={Sanjai Murugan},
-  year={2026},
-  url={https://github.com/sanjaimurugan/moe-safe-band-quantization}
-}
-```
-
-## License
-
-MIT
+**M. Sanjai** (Reg. 24BCE5543), Vellore Institute of Technology, Chennai.
+A paper write-up is in preparation.

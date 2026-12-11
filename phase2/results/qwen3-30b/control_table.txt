@@ -1,0 +1,58 @@
+==============================================================================================================
+  CONTROL: SAME LAYER COUNT, DIFFERENT LAYERS
+==============================================================================================================
+  every config is int8 on exactly 21 layers — only WHICH layers differs
+
+  safe-21          [18, 21, 22, 24, 27, 28, 29, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 44, 45, 46, 47]
+  random-21 s0     [2, 6, 8, 13, 16, 17, 18, 19, 22, 24, 25, 26, 30, 31, 32, 34, 35, 37, 40, 41, 43]
+  random-21 s1     [0, 1, 4, 6, 7, 8, 13, 16, 23, 24, 25, 27, 28, 30, 31, 36, 39, 41, 42, 43, 47]
+  random-21 s2     [1, 2, 3, 5, 8, 10, 13, 16, 19, 23, 25, 27, 28, 31, 32, 38, 40, 42, 43, 44, 46]
+  worst-21         [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 19, 20, 23, 30]
+
+  metric                                        safe         random(mean)   worst        s>r   r>w   ordering
+  ----------------------------------------------------------------------------------------------------------
+
+  A. distribution fidelity (teacher-forced, identical inputs)
+    mean KL(baseline || quant), nats            1.752e-03    2.822e-03      3.192e-03    yes   yes   HELD
+    worst-1% KL (mean of tail)                  2.847e-02    7.549e-02      1.094e-01    yes   yes   HELD
+    p99 KL                                      1.321e-02    2.445e-02      2.381e-02    yes   NO    broken
+    max KL                                      2.174e-01    4.057e+00      8.511e+00    yes   yes   HELD
+    top-1 agreement %                           97.71        97.40          97.36        yes   yes   HELD
+    top-5 overlap %                             97.25        96.66          96.60        yes   yes   HELD
+    Jensen-Shannon distance                     0.01930      0.02275        0.02291      yes   yes   HELD
+
+  B. greedy generation fidelity (free-running)
+    tokens until first divergence (mean)        65.90        46.43          50.25        yes   NO    broken
+    greedy fidelity % (tokens identical)        54.22        43.34          45.64        yes   NO    broken
+    divergence rate % (prompts that diverge)    70.00        85.00          85.00        yes   NO    broken
+
+  C. MoE routing fidelity
+    expert-slot overlap %                       97.779       94.949         94.513       yes   yes   HELD
+    exact top-k set match %                     94.629       88.111         87.096       yes   yes   HELD
+
+  D. GSM8K (generation / reasoning)
+
+  ordering held on 8/12 metrics
+
+  random-21 spread across seeds (mean is the column above)
+  metric                                        min            mean           max
+  ----------------------------------------------------------------------------------------------------------
+    mean KL(baseline || quant), nats            2.487e-03      2.822e-03      3.070e-03
+    worst-1% KL (mean of tail)                  4.785e-02      7.549e-02      1.003e-01
+    p99 KL                                      2.355e-02      2.445e-02      2.590e-02
+    max KL                                      2.950e-01      4.057e+00      7.883e+00
+    top-1 agreement %                           97.36          97.40          97.47
+    top-5 overlap %                             96.58          96.66          96.77
+    Jensen-Shannon distance                     0.02237        0.02275        0.02308
+    tokens until first divergence (mean)        44.33          46.43          50.20
+    greedy fidelity % (tokens identical)        41.15          43.34          44.92
+    divergence rate % (prompts that diverge)    80.00          85.00          90.00
+    expert-slot overlap %                       94.801         94.949         95.172
+    exact top-k set match %                     87.776         88.111         88.613
+
+    (baseline GSM8K exact match: 88.00% of 200 questions)
+
+  Reading it: 'ordering' is safe better-than random better-than worst for that
+  metric. HELD on the KL / agreement / routing / divergence rows means the
+  sensitivity ranking picks the right layers, not just fewer layers.
+==============================================================================================================
